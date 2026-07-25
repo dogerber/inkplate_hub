@@ -29,6 +29,7 @@
 #include <ctime>
 
 #include "credentials.h"
+#include "globals.h"
 
 // icons
 #include "icons.h"
@@ -182,7 +183,7 @@ struct tm dates_to_do[4];
 
 // Here we store calendar entries
 int entriesNum = 0;
-const int size_entriesNum = 64;
+const int size_entriesNum = 96;
 entry entries[size_entriesNum + 1];
 
 // ----- Weather Variables
@@ -249,6 +250,8 @@ void drawCalendarforForecastDays();
 bool isDateInRange(struct tm checkDate, struct tm startDate, struct tm endDate);
 bool isSameDay(const struct tm &time1, const struct tm &time2);
 int cmp(const void *a, const void *b);
+void printField(const char* name, char* ptr, char* end);
+char *findInRange(char *start, char *end, const char *needle);
 
 char Output[200] = {0}; // used for printing to serial
 
@@ -390,7 +393,12 @@ void setup()
     connectWifi();
 
     // ----- Calendar part -----
-    data = (char *)ps_malloc(200000LL); // allocate space for ics download
+    data = (char *)ps_malloc(DATA_SIZE); // allocate space for ics download
+    if (data == nullptr) {
+    Serial.println("PSRAM allocation failed!");
+    return;
+    }
+    Serial.printf("Allocated data buffer at %p\n", data);
 
     network.begin(SSID, WLAN_PW);
 
@@ -431,6 +439,7 @@ void setup()
     {
         Serial.println("Starting download calendar ");
         // probably a safety problem Serial.println(calendarURL[cal_i]);
+        data[0] = '\0';   // Buffer leeren
 
         while (!network.getData(calendarURL[cal_i], data))
         {
@@ -543,22 +552,36 @@ void loop()
 // Format event times, example 13:00 to 14:00
 void getToFrom(char *dst, char *from, char *to, int *day, int *timeStamp, double *differenceToNowS, struct tm *time_element, struct tm *time_element_end)
 {
+        if (!from || !to)
+    {
+        Serial.println("getToFrom: missing time data");
+        return;
+    }
+
+    if (!dst)
+{
+    Serial.println("getToFrom: dst is null");
+    return;
+}
     // ANSI C time struct
     struct tm ltm = {0}, ltm2 = {0};
-    char temp[128], temp2[128];
-    strncpy(temp, from, 16);
-    temp[16] = 0;
-    // Serial.println(temp);
+    char temp[32], temp2[32];
 
-    // https://github.com/esp8266/Arduino/issues/5141, quickfix
-    memmove(temp + 5, temp + 4, 16);
-    memmove(temp + 8, temp + 7, 16);
-    memmove(temp + 14, temp + 13, 16);
-    memmove(temp + 16, temp + 15, 16);
-    temp[4] = temp[7] = temp[13] = temp[16] = '-';
+    if (strlen(from) < 16 || strlen(to) < 16)
+    {
+        Serial.println("getToFrom: timestamp too short");
+        return;
+    }
+
+    memcpy(temp, from, 16);
+    temp[16] = '\0';
+
+    char normalizedFrom[24];
+    snprintf(normalizedFrom, sizeof(normalizedFrom), "%.4s-%.2s-%.2sT%.2s-%.2s-%.2sZ",
+             temp, temp + 4, temp + 6, temp + 9, temp + 11, temp + 13);
 
     // time.h function
-    strptime(temp, "%Y-%m-%dT%H-%M-%SZ", &ltm);
+    strptime(normalizedFrom, "%Y-%m-%dT%H-%M-%SZ", &ltm);
 
     time_t unix_time = mktime(&ltm);
 
@@ -579,19 +602,14 @@ void getToFrom(char *dst, char *from, char *to, int *day, int *timeStamp, double
 
     dst[5] = '-';
 
-    strncpy(temp2, to, 16);
-    temp2[16] = 0;
+    memcpy(temp2, to, 16);
+    temp2[16] = '\0';
 
-    // Same as above
+    char normalizedTo[24];
+    snprintf(normalizedTo, sizeof(normalizedTo), "%.4s-%.2s-%.2sT%.2s-%.2s-%.2sZ",
+             temp2, temp2 + 4, temp2 + 6, temp2 + 9, temp2 + 11, temp2 + 13);
 
-    // https://github.com/esp8266/Arduino/issues/5141, quickfix
-    memmove(temp2 + 5, temp2 + 4, 16);
-    memmove(temp2 + 8, temp2 + 7, 16);
-    memmove(temp2 + 14, temp2 + 13, 16);
-    memmove(temp2 + 16, temp2 + 15, 16);
-    temp2[4] = temp2[7] = temp2[13] = temp2[16] = '-';
-
-    strptime(temp2, "%Y-%m-%dT%H-%M-%SZ", &ltm2);
+    strptime(normalizedTo, "%Y-%m-%dT%H-%M-%SZ", &ltm2);
 
     time_t epoch2 = mktime(&ltm2) + (time_t)timeZone * 3600L;
     gmtime_r(&epoch2, &event2);
@@ -649,57 +667,131 @@ void parseiCal(int cal_i)
     // Search raw data for events
     while (i < n && strstr(data + i, "BEGIN:VEVENT"))
     {
+        if (entriesNum >= size_entriesNum)
+        {
+            Serial.println("entries[] full");
+            break;
+        }
         // Find next event start and end
         i = strstr(data + i, "BEGIN:VEVENT") - data + 12;
+        Serial.println("parseiCal LOOP");
         char *end = strstr(data + i, "END:VEVENT");
 
-        if (end == NULL)
-            continue;
+        if (end == nullptr)
+        {
+            Serial.println("Missing END:VEVENT");
+            break;
+        }
 
         // Find all relevant event data (pointers)
-        char *summary = strstr(data + i, "SUMMARY:") + 8;
-        char *location = strstr(data + i, "LOCATION:") + 9;
-        char *timeStart = strstr(data + i, "DTSTART:") + 8;
-        char *fullDate = strstr(data + i, "DTSTART;VALUE=DATE:") + 19; // full day will be like this "DTSTART;VALUE=DATE:20231113"
-        char *timeEnd = strstr(data + i, "DTEND:") + 6;
-        char *fullDateEnd = strstr(data + i, "DTEND;VALUE=DATE:") + 17; // full day will be like this "DTEND;VALUE=DATE:20231113"
-        char *yearlyRecurring = strstr(data + i, "YEARLY");             // depending on which code wrote it can be "RRULE:FREQ=YEARLY" or "RRULE:FREQ=YEARLY;INTERVAL=1"
+        char *summary = findInRange(data + i, end, "SUMMARY:");
+        char *location = findInRange(data + i, end, "LOCATION:");
+        char *timeStart = findInRange(data + i, end, "DTSTART:");
+        char *fullDate = findInRange(data + i, end, "DTSTART;VALUE=DATE:");
+        char *fullDateEnd = findInRange(data + i, end, "DTEND;VALUE=DATE:");
+        char *timeEnd = findInRange(data + i, end, "DTEND:");
+         // full day will be like this "DTEND;VALUE=DATE:20231113"
+        char *yearlyRecurring = findInRange(data + i, end, "YEARLY:");           // depending on which code wrote it can be "RRULE:FREQ=YEARLY" or "RRULE:FREQ=YEARLY;INTERVAL=1"
 
-        if (summary && summary < end && (summary - data) > 0)
+
+        // Pflichtfelder prüfen
+    if ((timeStart == nullptr && fullDate == nullptr) ||
+        (timeEnd == nullptr && fullDateEnd == nullptr) ||
+        summary == nullptr)
         {
-            strncpy(entries[entriesNum].name, summary, strchr(summary, '\n') - summary);
-            entries[entriesNum].name[strchr(summary, '\n') - summary] = 0;
+            Serial.println("Incomplete ical element found! Skipping.");
+            printField("summary", summary, end);
+            printField("location", location, end);
+            printField("timeStart", timeStart, end);
+            printField("timeEnd", timeEnd, end);
+            printField("fullDate", fullDate, end);
+            printField("fullDateEnd", fullDateEnd, end);
+            i = (end - data) + strlen("END:VEVENT");
+            continue;
         }
-        if (location && location < end && (location - data) > 0)
+        else{
+            Serial.println("Appointment found:");
+            printField("summary", summary, end);
+        }
+
+        // crop summary (name) to max allowed length
+        if (summary && summary < end)
         {
-            strncpy(entries[entriesNum].location, location, strchr(location, '\n') - location);
-            entries[entriesNum].location[strchr(location, '\n') - location] = 0;
+            char *eol = strchr(summary, '\n');
+
+            if (eol)
+            {
+                size_t len = eol - summary;
+
+                if (len >= sizeof(entries[entriesNum].name))
+                    len = sizeof(entries[entriesNum].name) - 1;
+
+                memcpy(entries[entriesNum].name, summary, len);
+                entries[entriesNum].name[len] = '\0';
+            }
+        }
+
+        if (location && location < end)
+        {
+            char *eol = strchr(location, '\n');
+
+            if (eol)
+            {
+                size_t len = eol - location;
+
+                if (len >= sizeof(entries[entriesNum].location))
+                    len = sizeof(entries[entriesNum].location) - 1;
+
+                memcpy(entries[entriesNum].location, location, len);
+                entries[entriesNum].location[len] = '\0';
+            }
         }
 
         // reformat time information
-        if (fullDate && fullDate < end && (fullDate - data) > 0) // we need to handle full dates differently
+        if (fullDate && fullDateEnd && fullDate < end)
         {
-            // bring these dates to the same format as normal appointments
-            char fakeDate[24];
-            strncpy(fakeDate, fullDate, strchr(fullDate, '\n') - fullDate);
-            char dummyTime[] = "T000000Z";
-            strcpy(fakeDate + 8, dummyTime);
+            char fakeDate[24] = {0};
+            char fakeDateEnd[24] = {0};
 
-            char fakeDateEnd[24];
-            strncpy(fakeDateEnd, fullDateEnd, strchr(fullDateEnd, '\n') - fullDateEnd);
-            strcpy(fakeDateEnd + 8, dummyTime);
+            char *lineEnd = strchr(fullDate, '\n');
+            if (!lineEnd)
+                continue;
 
-            // append time information
-            getToFrom(entries[entriesNum].time, fakeDate, fakeDateEnd, &entries[entriesNum].day,
-                      &entries[entriesNum].timeStamp, &entries[entriesNum].differenceToNowS,
-                      &entries[entriesNum].time_element, &entries[entriesNum].time_element_end);
+            size_t len = lineEnd - fullDate;
+            if (len > 8)
+                len = 8;
+
+            memcpy(fakeDate, fullDate, len);
+
+            lineEnd = strchr(fullDateEnd, '\n');
+            if (!lineEnd)
+                continue;
+
+            len = lineEnd - fullDateEnd;
+            if (len > 8)
+                len = 8;
+
+            memcpy(fakeDateEnd, fullDateEnd, len);
+
+            strcpy(fakeDate + 8, "T000000Z");
+            strcpy(fakeDateEnd + 8, "T000000Z");
+
+            getToFrom(entries[entriesNum].time,
+                    fakeDate,
+                    fakeDateEnd,
+                    &entries[entriesNum].day,
+                    &entries[entriesNum].timeStamp,
+                    &entries[entriesNum].differenceToNowS,
+                    &entries[entriesNum].time_element,
+                    &entries[entriesNum].time_element_end);
 
             entries[entriesNum].isFullDay = true;
         }
         else
         {
-            if (timeStart && timeStart < end && timeEnd < end)
+            if (timeStart && timeEnd && timeStart < end && timeEnd < end)
             {
+                Serial.printf("from=%p to=%p\n", timeStart, timeEnd);
                 getToFrom(entries[entriesNum].time, timeStart, timeEnd, &entries[entriesNum].day,
                           &entries[entriesNum].timeStamp, &entries[entriesNum].differenceToNowS,
                           &entries[entriesNum].time_element, &entries[entriesNum].time_element_end);
@@ -1321,14 +1413,17 @@ bool checkIfAPIKeyIsValid(char *ONECALLKEY)
     bool failed = false;
 
     // Create the buffer for holding the API response, make it large enough just in case
-    char *data;
-    data = (char *)ps_malloc(50000LL);
+    char *data_api;
+    Serial.println("checkIfAPIKeyIsValid before malloc");
+    data_api = (char *)ps_malloc(100000LL); // was 50000LL
+    Serial.println("checkIfAPIKeyIsValid after malloc");
 
     // Http object used to make GET request
     HTTPClient http;
     http.getStream().setTimeout(10);
     http.getStream().flush();
     http.getStream().setNoDelay(true);
+    Serial.println("checkIfAPIKeyIsValid after GET request");
 
     // Combine the base URL and the API key to do a test call
     char *baseURL = "https://api.openweathermap.org/data/3.0/onecall?lat=45.560001&lon=18.675880&units=metric&appid=";
@@ -1336,13 +1431,19 @@ bool checkIfAPIKeyIsValid(char *ONECALLKEY)
     sprintf(apiTestURL, "%s%s", baseURL, ONECALLKEY);
 
     // Begin http by passing url to it
-    http.begin(apiTestURL);
+    if (!http.begin(apiTestURL)) {
+    Serial.println("http.begin(apiTestURL) failed");
+    return true;
+}
 
     delay(300);
+    Serial.println("checkIfAPIKeyIsValid after delay");
 
     // Download data until it's a verified complete download
     // Actually do request
     int httpCode = http.GET();
+    Serial.println("checkIfAPIKeyIsValid after httpCode");
+    Serial.println(httpCode);
 
     if (httpCode == 200)
     {
@@ -1354,15 +1455,15 @@ bool checkIfAPIKeyIsValid(char *ONECALLKEY)
         {
             while (http.getStream().available())
             {
-                data[n++] = http.getStream().read();
+                data_api[n++] = http.getStream().read();
                 now = millis();
             }
         }
 
-        data[n++] = 0;
+        data_api[n++] = 0;
 
         // If the reply constains this string - it's invalid
-        if (strstr(data, "Invalid API key.") != NULL)
+        if (strstr(data_api, "Invalid API key.") != NULL)
             failed = true;
     }
     else
@@ -1375,9 +1476,40 @@ bool checkIfAPIKeyIsValid(char *ONECALLKEY)
 
     // End http
     http.end();
+    Serial.println("checkIfAPIKeyIsValid after http.end");
 
     // Free the memory
-    free(data);
+    free(data_api);
+    Serial.println("checkIfAPIKeyIsValid after free data");
 
     return !failed;
+}
+
+void printField(const char* name, char* ptr, char* end)
+{
+    Serial.print(name);
+    Serial.print("=");
+
+    if (!ptr) {
+        Serial.println("(null)");
+        return;
+    }
+
+    while (ptr < end && *ptr != '\r' && *ptr != '\n') {
+        Serial.print(*ptr++);
+    }
+    Serial.println();
+}
+
+char *findInRange(char *start, char *end, const char *needle)
+{
+    size_t len = strlen(needle);
+
+    for (char *p = start; p + len < end; p++)
+    {
+        if (memcmp(p, needle, len) == 0)
+            return p + len;
+    }
+
+    return nullptr;
 }

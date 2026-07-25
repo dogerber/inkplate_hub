@@ -1,1 +1,1 @@
-const size_t DATA_SIZE = 400000LL;
+const size_t DATA_SIZE = 300000LL;
