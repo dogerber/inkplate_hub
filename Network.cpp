@@ -16,6 +16,7 @@ Distributed as-is; no warranty is given.
 
 
 #include "Network.h"
+#include "globals.h"
 
 // Connect Inkplate to the WiFi
 void Network::begin(char *ssid, char *pass)
@@ -97,15 +98,17 @@ bool Network::getData(char *calendarURL, char *data)
     // Http object used to make get request
     Serial.println("Prepare HTML request");
     HTTPClient http;
-    http.getStream().setTimeout(10);
-    http.getStream().flush();
-    http.getStream().setNoDelay(true);
-
     // Begin http by passing url to it
     Serial.println("Begin download");
-    http.begin(calendarURL);
+    if (!http.begin(calendarURL)) {
+    Serial.println("http.begin(calendarURL) failed");
+    return true;
+    }
 
     delay(300);
+
+
+
 
     int attempts = 1;
 
@@ -116,6 +119,9 @@ bool Network::getData(char *calendarURL, char *data)
 
     if (httpCode == 200)
     {
+        http.getStream().setTimeout(10);
+        http.getStream().flush();
+        http.getStream().setNoDelay(true);
         long n = 0;
 
         long now = millis();
@@ -125,6 +131,12 @@ bool Network::getData(char *calendarURL, char *data)
             // Serial.println("Download ongoing ...");
             while (http.getStream().available())
             {
+                if (n >= DATA_SIZE - 1) {
+                    Serial.println("Download too large!");
+                    f = 1;
+                    break;
+                }
+
                 // Serial.print("o.");
                 data[n++] = http.getStream().read();
                 now = millis();
@@ -132,7 +144,7 @@ bool Network::getData(char *calendarURL, char *data)
            //  Serial.println("out.");
         }
 
-        data[n++] = 0;
+        data[n] = '\0';
 
         // If the calendar doesn't contain this string - it's invalid
         Serial.println("Download completed. Check if download complete...");

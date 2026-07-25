@@ -1,0 +1,1 @@
+const size_t DATA_SIZE = 400000LL;
