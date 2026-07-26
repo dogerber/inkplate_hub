@@ -53,7 +53,7 @@
 #define ROTATION 4
 
 // Delay between API calls (between inkplate is sleeping)
-#define DELAY_MS 3600e6 // 1h in microseconds
+#define DELAY_MS 7200e6 // 1h = 3600e6 in microseconds
 
 // metric or imperial
 bool metric = true; // TRUE is METRIC, FALSE is IMPERIAL, BLANK is KELVIN
