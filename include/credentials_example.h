@@ -23,6 +23,8 @@ char *calendarURL[] = {"url1", "url2", "url3"}; // seperate by comma for multipl
 const int num_Calendars = 3;                    // how many of the above to be used
 
 const char *calNames[] = {"cal1", "cal2", "cal3"}; // this will be displayed before the calendar entries in bold, can be empty
+// calendar (index in calendarURL) whose entries are always listed first each day, -1 = none
+#define TOP_CALENDAR -1 // e.g. 0 for the first one
 
 // TickTick tasks (optional), see tools/ticktick_token.py and the Readme
 // Leave the token empty to disable the "Aufgaben" section

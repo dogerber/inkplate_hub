@@ -33,6 +33,12 @@
 
 #include "credentials.h"
 
+// index of the calendar whose entries are always listed first on each day
+// (set TOP_CALENDAR in credentials.h, -1 = sort only by time)
+#ifndef TOP_CALENDAR
+#define TOP_CALENDAR -1
+#endif
+
 // icons
 #include "icons.h"
 
@@ -239,6 +245,8 @@ void drawCalendarforForecastDays();
 bool isDateInRange(struct tm checkDate, struct tm startDate, struct tm endDate);
 bool isSameDay(const struct tm &time1, const struct tm &time2);
 int cmp(const void *a, const void *b);
+int textWidth(const char *text);
+void printClipped(const char *text, int x_max);
 
 char Output[200] = {0}; // used for printing to serial
 
@@ -542,6 +550,8 @@ void drawCalendarforDate(struct tm targetDate, int x_start, int y_start, int max
     // max_height: stop writing when this is reached
 
     int xi = x_start, yi = y_start;
+    // right border: the today column ends at the vertical line, the forecast column at the screen edge
+    int x_max = (x_start < layout_XForecast ? layout_XForecast : display.width()) - layout_Margin;
     //    display.setFont(&FreeSans12pt7b);
     display.setFont(&FreeSerif12pt7b);
     display.setCursor(xi, yi);
@@ -595,22 +605,17 @@ void drawCalendarforDate(struct tm targetDate, int x_start, int y_start, int max
                     display.setFont(&FreeSerif12pt7b);
                 }
 
-                // entry name
-                display.print(" ");
-                display.print(entries[i].name);
-
-                // for multi-day events
+                // for multi-day events: "]" on the last day, "..." if there are more days to come
+                const char *suffix = "";
                 if (!(isSameDay(entries[i].time_element, entries[i].time_element_end)))
                 {
-                    if (isSameDay(targetDate, entries[i].time_element_end))
-                    {
-                        display.print("]"); // this is the last day
-                    }
-                    else
-                    {
-                        display.print("..."); // there are more days to come
-                    }
+                    suffix = isSameDay(targetDate, entries[i].time_element_end) ? "]" : "...";
                 }
+
+                // entry name, shortened so that it (and the suffix) fits into the column
+                display.print(" ");
+                printClipped(entries[i].name, x_max - textWidth(suffix));
+                display.print(suffix);
 
                 // update cursor
                 yi = yi + line_height;
@@ -738,25 +743,8 @@ void drawTasks(int x_start, int y_start, int y_end)
 
         // title, shortened to fit the column
         display.setFont(&FreeSerif12pt7b);
-        char title[sizeof(tasks[i].title) + 3];
-        strcpy(title, tasks[i].title);
-        int16_t bx, by;
-        uint16_t bw, bh;
-        display.getTextBounds(title, x, yi, &bx, &by, &bw, &bh);
-        size_t len = strlen(title);
-        if (x + bw > x_max)
-        {
-            while (len > 0)
-            {
-                len--;
-                strcpy(title + len, "...");
-                display.getTextBounds(title, x, yi, &bx, &by, &bw, &bh);
-                if (x + bw <= x_max)
-                    break;
-            }
-        }
         display.setCursor(x, yi);
-        display.print(title);
+        printClipped(tasks[i].title, x_max);
 
         yi += line_height;
     }
@@ -776,13 +764,56 @@ bool isDateInRange(struct tm checkDate, struct tm startDate, struct tm endDate)
     return dayNumber(startDate) <= check && check <= dayNumber(endDate);
 }
 
-// Struct event comparison function, by timestamp, used for qsort later on
+// Struct event comparison function, used for qsort later on:
+// entries of TOP_CALENDAR first, then by start time
 int cmp(const void *a, const void *b)
 {
     entry *entryA = (entry *)a;
     entry *entryB = (entry *)b;
 
+    bool topA = entryA->calID == TOP_CALENDAR;
+    bool topB = entryB->calID == TOP_CALENDAR;
+    if (topA != topB)
+        return topA ? -1 : 1;
+
     return (entryA->timeStamp > entryB->timeStamp) - (entryA->timeStamp < entryB->timeStamp);
+}
+
+// width in pixels of a text in the current font
+int textWidth(const char *text)
+{
+    if (!text || !*text)
+        return 0;
+    int16_t bx, by;
+    uint16_t bw, bh;
+    display.getTextBounds(text, 0, 0, &bx, &by, &bw, &bh);
+    return bx + bw; // include the left side bearing, like the cursor advance
+}
+
+// prints text at the cursor; if it would go past x_max it is shortened and ends with "..."
+void printClipped(const char *text, int x_max)
+{
+    int x = display.getCursorX();
+    if (x + textWidth(text) <= x_max)
+    {
+        display.print(text);
+        return;
+    }
+    char buf[160];
+    size_t len = strlen(text);
+    if (len > sizeof(buf) - 4)
+        len = sizeof(buf) - 4;
+    while (len > 0)
+    {
+        memcpy(buf, text, len);
+        while (len > 0 && buf[len - 1] == ' ') // no space before the dots
+            len--;
+        strcpy(buf + len, "...");
+        if (x + textWidth(buf) <= x_max)
+            break;
+        len--;
+    }
+    display.print(buf);
 }
 
 // Function for drawing weather info

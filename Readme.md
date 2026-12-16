@@ -66,6 +66,6 @@ Inspration was taken from these awesome projects:
 - Repeating events are supported for daily/weekly/monthly/yearly rules (incl. exceptions and moved instances); unusual rules (e.g. BYSETPOS, "last workday of the month") only show their first occurrence
 - Times with a TZID are interpreted in the time zone of the display (`TIMEZONE` in credentials.h)
 - Umlaute are written as ae/oe/ue, the ° symbol and emojis are not shown
-- long entry names will mess up the layout on the current day
+- long entry names are shortened with "..." to fit their column
 
 <a href="https://www.buymeacoffee.com/dogerber" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: 41px !important;width: 174px !important;box-shadow: 0px 3px 2px 0px rgba(190, 190, 190, 0.5) !important;-webkit-box-shadow: 0px 3px 2px 0px rgba(190, 190, 190, 0.5) !important;" ></a>
