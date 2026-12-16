@@ -15,11 +15,19 @@ The screen refreshes each hour and then goes to sleep to save energy. Battery is
 
 ## How to build
 
+This is a [PlatformIO](https://platformio.org/) project.
+
 - Make an account at https://openweathermap.org/ and sign up to the [OneCall Subscription](https://openweathermap.org/api/one-call-3) (1000 Calls per day are for free, I suggest you limit the calls that are possible to 900, to be safe)
-- Install library OpenWeatherOneCall (v.4.0.3) in Arduino IDE
-- Follow the guide [here](https://github.com/SolderedElectronics/Inkplate-Arduino-library) to set up your Inkboard
-- Put your information in credentials_example.h (Wifi password, location for weather, calendar urls) and rename file to credentials.h
-- upload inkplate_hub.ino to the Inkplate esp32
+- Install PlatformIO (e.g. the VS Code extension)
+- Copy `include/credentials_example.h` to `include/credentials.h` and fill in your information (Wifi password, location for weather, calendar urls)
+- Build and upload with `pio run -t upload` (or the PlatformIO upload button). All libraries are listed in `platformio.ini` and installed automatically.
+
+## Project layout
+
+- `src/` - firmware source (`main.cpp`, `Network.cpp`)
+- `include/` - headers, fonts and converted icons
+- `icons/` - source PNG weather icons, convert them with `tools/iconConvert.py`
+- `img/` - images for this readme
 
 ## Acknowledgement
 

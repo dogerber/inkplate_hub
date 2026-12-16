@@ -3,20 +3,23 @@
 # create icon header files for Inkplate 6
 # Arduino sketches
 #
-# Takes all files from /icons and saves them to /binary_Icons
+# Takes all files from icons/ and saves them to include/binary_Icons/
 #
 # -----------
 
 from PIL import Image
 import os, sys
 
-if not os.path.isdir("./binary_Icons"):
-    os.mkdir(os.path.abspath(os.getcwd()) + "/binary_Icons")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ICONS = os.path.join(ROOT, "icons")
+OUT = os.path.join(ROOT, "include", "binary_Icons")
 
-for file in os.listdir("./icons"):
+os.makedirs(OUT, exist_ok=True)
+
+for file in os.listdir(ICONS):
     if file == ".DS_Store":
         continue
-    im = Image.open("./icons/" + file)
+    im = Image.open(os.path.join(ICONS, file))
     im = im.resize((152, 152))
     alp = im.split()[-1]
     s = [0 for x in range(152 * 152)]
@@ -26,7 +29,7 @@ for file in os.listdir("./icons"):
             if alp.getpixel((x, y)) > 128:
                 s[(x + 152 * y) // 8] |= 1 << (7 - (x + 152 * y) % 8)
 
-    with open("./binary_Icons/icon_" + file[:-4] + ".h", "w") as f:
+    with open(os.path.join(OUT, "icon_" + file[:-4] + ".h"), "w") as f:
         print("const uint8_t icon_" + file[:-4] + "[] PROGMEM = {", file=f)
         print(",".join(list(map(hex, s))), file=f)
         print("};", file=f)
