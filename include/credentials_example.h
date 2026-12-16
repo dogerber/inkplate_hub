@@ -13,8 +13,9 @@ char ONECALLKEY[] = "";
 float myLATITUDE = 1.1; // I got this from Wikipedia
 float myLONGITUDE = 2.1;
 
-// the time zone to be used
-int timeZone = 4; //
+// time zone as POSIX TZ string (handles daylight saving time), see
+// https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv
+const char *TIMEZONE = "CET-1CEST,M3.5.0,M10.5.0/3"; // Central Europe
 
 // google calendar (or any url that downloads an .ics (iCal) of the calendar)
 // go to Calendar/Settings/Private adress in iCal format

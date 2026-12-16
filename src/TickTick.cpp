@@ -4,22 +4,12 @@
 */
 
 #include "TickTick.h"
+#include "Util.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
-
-// Days since 1970-01-01 for a civil date (proleptic Gregorian), used instead of timegm()
-static long daysFromCivil(int y, unsigned m, unsigned d)
-{
-    y -= m <= 2;
-    const long era = (y >= 0 ? y : y - 399) / 400;
-    const unsigned yoe = (unsigned)(y - era * 400);
-    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + (long)doe - 719468;
-}
 
 // Parses TickTick's "2025-11-13T03:00:00+0000" into a UTC time_t; returns false if malformed
 static bool parseDueDate(const char *s, time_t *out)
@@ -33,51 +23,6 @@ static bool parseDueDate(const char *s, time_t *out)
     long offset = (n >= 9) ? (offH * 3600L + offM * 60L) * (sign == '-' ? -1 : 1) : 0;
     *out = (time_t)(daysFromCivil(Y, M, D) * 86400L + h * 3600L + m * 60L + sec - offset);
     return true;
-}
-
-// Copies a UTF-8 title into an ASCII-only buffer (the GFX fonts only have ASCII glyphs).
-// German umlauts become ae/oe/ue/ss, anything else outside ASCII (e.g. emoji) is dropped.
-static void sanitizeTitle(const char *in, char *out, size_t outSize)
-{
-    size_t o = 0;
-    const unsigned char *p = (const unsigned char *)in;
-    while (*p && o + 3 < outSize)
-    {
-        if (*p < 0x80)
-        {
-            out[o++] = *p++;
-            continue;
-        }
-        if (p[0] == 0xC3 && p[1])
-        {
-            const char *rep = nullptr;
-            switch (p[1])
-            {
-            case 0xA4: rep = "ae"; break; // ä
-            case 0xB6: rep = "oe"; break; // ö
-            case 0xBC: rep = "ue"; break; // ü
-            case 0x84: rep = "Ae"; break; // Ä
-            case 0x96: rep = "Oe"; break; // Ö
-            case 0x9C: rep = "Ue"; break; // Ü
-            case 0x9F: rep = "ss"; break; // ß
-            }
-            if (rep)
-            {
-                out[o++] = rep[0];
-                out[o++] = rep[1];
-            }
-            p += 2;
-            continue;
-        }
-        // skip a whole multi-byte sequence
-        p++;
-        while ((*p & 0xC0) == 0x80)
-            p++;
-    }
-    out[o] = '\0';
-    // trim trailing spaces left over from dropped characters
-    while (o > 0 && out[o - 1] == ' ')
-        out[--o] = '\0';
 }
 
 // date as comparable number yyyymmdd
@@ -187,7 +132,7 @@ int fetchTickTickTasks(const char *token, const char *projectId, Task *out, int 
             continue; // due in the future: not shown
         task.overdue = k < todayKey;
 
-        sanitizeTitle(t["title"] | "", task.title, sizeof(task.title));
+        sanitizeText(t["title"] | "", task.title, sizeof(task.title));
         if (task.title[0] == '\0')
             continue;
 

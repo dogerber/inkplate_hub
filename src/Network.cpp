@@ -16,7 +16,6 @@ Distributed as-is; no warranty is given.
 
 
 #include "Network.h"
-#include "globals.h"
 
 // Connect Inkplate to the WiFi
 void Network::begin(char *ssid, char *pass)
@@ -47,121 +46,6 @@ void Network::begin(char *ssid, char *pass)
 
     // Find and print internet time, the timezone will be added later
     setTime();
-}
-
-// Gets time from ntp server
-void Network::getTime(char *timeStr, long offSet, int timeZone)
-{
-    // Get seconds since 1.1.1970. and add timezone
-    time_t nowSecs = time(nullptr) + (long)timeZone * 3600L + offSet;
-
-    // Used to store time
-    struct tm timeinfo;
-    gmtime_r(&nowSecs, &timeinfo);
-
-    // Copies time string into timeStr
-    strcpy(timeStr, asctime(&timeinfo));
-}
-
-
-// Function to get all raw data from the web
-bool Network::getData(char *calendarURL, char *data)
-{
-    // Variable to store fail
-    bool f = 0;
-
-    // If not connected to WiFi, reconnect wifi
-    if (WiFi.status() != WL_CONNECTED)
-    {
-        WiFi.reconnect();
-
-        // Waiting to WiFi connect again
-        int cnt = 0;
-        Serial.println(F("Waiting for WiFi to reconnect..."));
-        while ((WiFi.status() != WL_CONNECTED))
-        {
-            // Prints a dot every second that wifi isn't connected
-            Serial.print(F("."));
-            delay(1000);
-            ++cnt;
-
-            // If it doesn't connect to wifi in 10 seconds, reset the ESP
-            if (cnt == 10)
-            {
-                Serial.println("Can't connect to WIFI, restart initiated.");
-                delay(100);
-                ESP.restart();
-            }
-        }
-    }
-
-    // Http object used to make get request
-    Serial.println("Prepare HTML request");
-    HTTPClient http;
-    // Begin http by passing url to it
-    Serial.println("Begin download");
-    if (!http.begin(calendarURL)) {
-    Serial.println("http.begin(calendarURL) failed");
-    return true;
-    }
-
-    delay(300);
-
-
-
-
-    int attempts = 1;
-
-    // Download data until it's a verified complete download
-    // Actually do request
-    Serial.println("Download until finished ...");
-    int httpCode = http.GET();
-
-    if (httpCode == 200)
-    {
-        http.getStream().setTimeout(10);
-        http.getStream().flush();
-        http.getStream().setNoDelay(true);
-        long n = 0;
-
-        long now = millis();
-
-        while (millis() - now < DOWNLOAD_TIMEOUT)
-        {
-            // Serial.println("Download ongoing ...");
-            while (http.getStream().available())
-            {
-                if (n >= DATA_SIZE - 1) {
-                    Serial.println("Download too large!");
-                    f = 1;
-                    break;
-                }
-
-                // Serial.print("o.");
-                data[n++] = http.getStream().read();
-                now = millis();
-            }
-           //  Serial.println("out.");
-        }
-
-        data[n] = '\0';
-
-        // If the calendar doesn't contain this string - it's invalid
-        Serial.println("Download completed. Check if download complete...");
-        if(strstr(data, "END:VCALENDAR") == NULL) f = 1;
-    }
-    else
-    {
-        // In case there was another HTTP code, break from the function
-        Serial.print("HTTP Code: ");
-        Serial.print(httpCode);
-        f = 1;
-    }
-
-    // end http
-    http.end();
-
-    return !f;
 }
 
 // Find internet time

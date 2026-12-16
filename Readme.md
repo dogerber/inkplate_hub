@@ -19,7 +19,7 @@ This is a [PlatformIO](https://platformio.org/) project.
 
 - Make an account at https://openweathermap.org/ and sign up to the [OneCall Subscription](https://openweathermap.org/api/one-call-3) (1000 Calls per day are for free, I suggest you limit the calls that are possible to 900, to be safe)
 - Install PlatformIO (e.g. the VS Code extension)
-- Copy `include/credentials_example.h` to `include/credentials.h` and fill in your information (Wifi password, location for weather, calendar urls)
+- Copy `include/credentials_example.h` to `include/credentials.h` and fill in your information (Wifi password, location for weather, time zone, calendar urls)
 - Build and upload with `pio run -t upload` (or the PlatformIO upload button). All libraries are listed in `platformio.ini` and installed automatically.
 
 ### TickTick tasks (optional)
@@ -35,7 +35,7 @@ Leave `TICKTICK_TOKEN` empty to hide the section.
 
 ## Project layout
 
-- `src/` - firmware source (`main.cpp`, `Network.cpp`, `TickTick.cpp`)
+- `src/` - firmware source (`main.cpp`, `Calendar.cpp` + `ICalParser.cpp` for the calendars, `TickTick.cpp`, `Network.cpp`)
 - `include/` - headers, fonts and converted icons
 - `icons/` - source PNG weather icons, convert them with `tools/iconConvert.py`
 - `tools/` - helper scripts (icon conversion, TickTick token)
@@ -63,9 +63,9 @@ Inspration was taken from these awesome projects:
 ## Known problems
 
 - The code is a mess, sorry
-- Repeating calendar dates will not be displayed (except for yearly repeating)
-- can not typeset Umlaute, nor ° symbol
+- Repeating events are supported for daily/weekly/monthly/yearly rules (incl. exceptions and moved instances); unusual rules (e.g. BYSETPOS, "last workday of the month") only show their first occurrence
+- Times with a TZID are interpreted in the time zone of the display (`TIMEZONE` in credentials.h)
+- Umlaute are written as ae/oe/ue, the ° symbol and emojis are not shown
 - long entry names will mess up the layout on the current day
-- Some Symbols like # or Emojis can break the code if they appear in a appointment name
 
 <a href="https://www.buymeacoffee.com/dogerber" target="_blank"><img src="https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png" alt="Buy Me A Coffee" style="height: 41px !important;width: 174px !important;box-shadow: 0px 3px 2px 0px rgba(190, 190, 190, 0.5) !important;-webkit-box-shadow: 0px 3px 2px 0px rgba(190, 190, 190, 0.5) !important;" ></a>

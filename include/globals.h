@@ -1,1 +1,0 @@
-const size_t DATA_SIZE = 300000LL;

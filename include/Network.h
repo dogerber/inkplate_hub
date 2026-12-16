@@ -22,8 +22,6 @@ Distributed as-is; no warranty is given.
 #ifndef NETWORK_H
 #define NETWORK_H
 
-#define DOWNLOAD_TIMEOUT 5000 // in [ms], will really wait this whole time!
-
 // All functions defined in Network.cpp
 
 class Network
@@ -31,8 +29,6 @@ class Network
   public:
     // Functions we can access in main file
     void begin(char *ssid, char *pass);
-    void getTime(char *timeStr, long offset = 0, int timeZone = 0);
-    bool getData(char *calendarURL, char *data);
 
   private:
     // Functions called from within our class
