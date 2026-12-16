@@ -5,7 +5,7 @@
 Inkplate display that shows the appointments from a google Calendar and weather for the current and next three days. The temperature and rain for the next 24 h is displayed as well.
 
 Data is fetched through Wifi from google and openweathermap.org, using the OneCall API.
-The screen refreshes each hour and then goes to sleep to save energy. Battery is expected to last several months.
+The screen refreshes every 2 hours (not between 22:00 and 06:00) and then goes to sleep to save energy. Battery is expected to last several months.
 
 ![splash](img/info.png)
 

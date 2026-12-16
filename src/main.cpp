@@ -63,6 +63,11 @@
 // Delay between API calls (between inkplate is sleeping)
 #define DELAY_MS 7200e6 // 1h = 3600e6 in microseconds
 
+// No updates at night: a wake-up that would fall between these hours (local time)
+// is moved to QUIET_END_HOUR. The wake button still works at any time.
+#define QUIET_START_HOUR 22
+#define QUIET_END_HOUR 6
+
 // metric or imperial
 bool metric = true; // TRUE is METRIC, FALSE is IMPERIAL, BLANK is KELVIN
 
@@ -245,6 +250,7 @@ void drawCalendarforForecastDays();
 bool isDateInRange(struct tm checkDate, struct tm startDate, struct tm endDate);
 bool isSameDay(const struct tm &time1, const struct tm &time2);
 int cmp(const void *a, const void *b);
+uint64_t sleepTimeUs();
 int textWidth(const char *text);
 void printClipped(const char *text, int x_max);
 
@@ -531,7 +537,7 @@ void setup()
 
     // Go to sleep before checking again
     Serial.println("Going to deepsleep.");
-    esp_sleep_enable_timer_wakeup(DELAY_MS);
+    esp_sleep_enable_timer_wakeup(sleepTimeUs());
     esp_sleep_enable_ext0_wakeup(GPIO_NUM_36, LOW); // Enable wakeup from deep sleep on gpio 36 (wake button)
     (void)esp_deep_sleep_start();
 }
@@ -762,6 +768,34 @@ bool isDateInRange(struct tm checkDate, struct tm startDate, struct tm endDate)
 {
     long check = dayNumber(checkDate);
     return dayNumber(startDate) <= check && check <= dayNumber(endDate);
+}
+
+// How long to sleep: DELAY_MS, unless the next wake-up would fall into the night
+// (QUIET_START_HOUR..QUIET_END_HOUR), then until QUIET_END_HOUR.
+uint64_t sleepTimeUs()
+{
+    time_t now = time(nullptr);
+    if (now < 1600000000) // clock not set (no NTP): use the normal interval
+        return (uint64_t)DELAY_MS;
+
+    time_t next = now + (time_t)(DELAY_MS / 1e6);
+    struct tm nt;
+    localtime_r(&next, &nt);
+
+    time_t wake = next;
+    if (nt.tm_hour >= QUIET_START_HOUR)
+        wake = localTimeOf(dayNumber(nt) + 1, QUIET_END_HOUR, 0, 0); // tomorrow morning
+    else if (nt.tm_hour < QUIET_END_HOUR)
+        wake = localTimeOf(dayNumber(nt), QUIET_END_HOUR, 0, 0); // this morning
+
+    if (wake != next)
+    {
+        struct tm wt;
+        localtime_r(&wake, &wt);
+        Serial.printf("Night: sleeping until %02d.%02d. %02d:%02d\n", wt.tm_mday, wt.tm_mon + 1, wt.tm_hour,
+                      wt.tm_min);
+    }
+    return (uint64_t)(wake - now) * 1000000ULL;
 }
 
 // Struct event comparison function, used for qsort later on:
