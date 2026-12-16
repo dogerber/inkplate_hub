@@ -23,4 +23,10 @@ const int num_Calendars = 3;                    // how many of the above to be u
 
 const char *calNames[] = {"cal1", "cal2", "cal3"}; // this will be displayed before the calendar entries in bold, can be empty
 
+// TickTick tasks (optional), see tools/ticktick_token.py and the Readme
+// Leave the token empty to disable the "Aufgaben" section
+char TICKTICK_TOKEN[] = "";
+const char *tickTickProject = "inbox"; // id of the list to show ("inbox" or an id printed by the script)
+const char *tickTickTokenExpires = "";  // "YYYY-MM-DD" printed by the script; the display warns 14 days before
+
 #endif

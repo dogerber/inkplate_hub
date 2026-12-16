@@ -22,11 +22,23 @@ This is a [PlatformIO](https://platformio.org/) project.
 - Copy `include/credentials_example.h` to `include/credentials.h` and fill in your information (Wifi password, location for weather, calendar urls)
 - Build and upload with `pio run -t upload` (or the PlatformIO upload button). All libraries are listed in `platformio.ini` and installed automatically.
 
+### TickTick tasks (optional)
+
+Open tasks from one TickTick list can be shown in an "Aufgaben" section below today's appointments. Only tasks without a due date, due today or overdue are shown (overdue ones with their date in bold, high priority marked with `!`).
+
+- Register an app at https://developer.ticktick.com/manage and set its OAuth redirect URL to `http://localhost:8080/callback`
+- Run `python tools/ticktick_token.py <client_id> <client_secret>` and log in when the browser opens
+- Copy the printed `TICKTICK_TOKEN` and `tickTickTokenExpires` lines and the id of the list you want (`tickTickProject`) into `include/credentials.h`
+- The token is valid for about 180 days. From 14 days before it expires the display shows "Token laeuft in N Tagen ab"; run the script again then.
+
+Leave `TICKTICK_TOKEN` empty to hide the section.
+
 ## Project layout
 
-- `src/` - firmware source (`main.cpp`, `Network.cpp`)
+- `src/` - firmware source (`main.cpp`, `Network.cpp`, `TickTick.cpp`)
 - `include/` - headers, fonts and converted icons
 - `icons/` - source PNG weather icons, convert them with `tools/iconConvert.py`
+- `tools/` - helper scripts (icon conversion, TickTick token)
 - `img/` - images for this readme
 
 ## Acknowledgement

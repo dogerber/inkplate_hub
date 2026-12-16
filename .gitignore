@@ -2,3 +2,4 @@ include/credentials.h
 open_weather_api.ipynb
 .vscode/
 .pio/
+__pycache__/

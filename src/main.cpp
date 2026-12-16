@@ -24,6 +24,7 @@
 #include "Inkplate.h"           // v10.0.0
 
 #include "Network.h"
+#include "TickTick.h"
 #include <Arduino.h>
 #include <algorithm>
 #include <ctime>
@@ -186,6 +187,11 @@ int entriesNum = 0;
 const int size_entriesNum = 96;
 entry entries[size_entriesNum + 1];
 
+// ----- TickTick Variables
+const int size_tasks = 30;
+Task tasks[size_tasks];
+int tasksNum = 0; // >= 0: number of tasks, < 0: TICKTICK_ERR_* code
+
 // ----- Weather Variables
 enum alignment
 {
@@ -245,7 +251,8 @@ void drawWeather(char WeatherAbbr[], int x, int y);
 
 void getToFrom(char *dst, char *from, char *to, int *day, int *timeStamp, double *differenceToNowS, struct tm *time_element, struct tm *time_element_end);
 void parseiCal(int cal_i);
-void drawCalendarforDate(struct tm targetDate, int x_start, int y_start);
+void drawCalendarforDate(struct tm targetDate, int x_start, int y_start, int max_height = layout_YForecastHeight - 120);
+void drawTasks(int x_start, int y_start, int y_end);
 void drawCalendarforForecastDays();
 bool isDateInRange(struct tm checkDate, struct tm startDate, struct tm endDate);
 bool isSameDay(const struct tm &time1, const struct tm &time2);
@@ -449,6 +456,14 @@ void setup()
         parseiCal(cal_i);
     }
 
+    // ----- download TickTick tasks (only if a token is configured)
+    bool showTasks = TICKTICK_TOKEN[0] != '\0';
+    if (showTasks)
+    {
+        Serial.println("Starting download TickTick tasks");
+        tasksNum = fetchTickTickTasks(TICKTICK_TOKEN, tickTickProject, tasks, size_tasks);
+    }
+
     // ----- drawing step
 
     // "today"
@@ -463,7 +478,17 @@ void setup()
     display.drawLine(0, ytd1, layout_XForecast, ytd1, color_Lines);
 
     // fill calender info for today
-    drawCalendarforDate(dates_to_do[0], 50, layout_YCalendar + layout_LineHeight + 40);
+    int yTodayEvents = layout_YCalendar + layout_LineHeight + 40;
+    if (showTasks)
+    {
+        // events get 4 lines, the TickTick tasks get the rest of the column
+        drawCalendarforDate(dates_to_do[0], 50, yTodayEvents, 75);
+        drawTasks(20, yTodayEvents + 115, E_INK_HEIGHT);
+    }
+    else
+    {
+        drawCalendarforDate(dates_to_do[0], 50, yTodayEvents);
+    }
 
     // ----- Weather part -----
     if (true)
@@ -840,12 +865,12 @@ void parseiCal(int cal_i)
 }
 
 // draw events for a speciefied date
-void drawCalendarforDate(struct tm targetDate, int x_start, int y_start)
+void drawCalendarforDate(struct tm targetDate, int x_start, int y_start, int max_height)
 {
 
     int counter_printed = 0; // keep track of how many were printed
     int line_height = 25;
-    int max_height = layout_YForecastHeight - 120; // line_height * 5; // stop writing when this is reached
+    // max_height: stop writing when this is reached
 
     int xi = x_start, yi = y_start;
     //    display.setFont(&FreeSans12pt7b);
@@ -949,6 +974,122 @@ void drawCalendarforDate(struct tm targetDate, int x_start, int y_start)
     if (counter_printed == 0)
     {
         display.println("--- keine Termine ---");
+    }
+}
+
+// draw the TickTick tasks (see TickTick.cpp) in the today column between y_start and y_end
+void drawTasks(int x_start, int y_start, int y_end)
+{
+    const int line_height = 25;
+    const int box = 14;                           // checkbox size
+    const int x_text = x_start + box + 10;        // where the title starts
+    const int x_max = layout_XForecast - layout_Margin; // right border of the column
+
+    // header, same style as "Heute"
+    display.drawLine(0, y_start, layout_XForecast, y_start, color_Lines);
+    display.setFont(&FreeSerif12pt7b);
+    display.setTextColor(color_textNormal, 7);
+    display.setCursor(layout_XForecast / 2 - 45, y_start + layout_LineHeight);
+    display.print("Aufgaben");
+    display.drawLine(0, y_start + 35, layout_XForecast, y_start + 35, color_Lines);
+
+    int yi = y_start + 35 + 30; // baseline of the first task
+    display.setCursor(x_start, yi);
+
+    if (tasksNum == TICKTICK_ERR_AUTH)
+    {
+        display.print("TickTick Token abgelaufen");
+        return;
+    }
+
+    // remind to renew the token (tools/ticktick_token.py) before it expires
+    int daysLeft = tickTickTokenDaysLeft(tickTickTokenExpires);
+    if (daysLeft <= 14)
+    {
+        display.setFont(&FreeSansBold12pt7b);
+        if (daysLeft > 1)
+            display.printf("Token laeuft in %d Tagen ab", daysLeft);
+        else if (daysLeft == 1)
+            display.print("Token laeuft morgen ab");
+        else if (daysLeft == 0)
+            display.print("Token laeuft heute ab");
+        else
+            display.print("Token abgelaufen?");
+        display.setFont(&FreeSerif12pt7b);
+        yi += line_height;
+        display.setCursor(x_start, yi);
+    }
+    if (tasksNum < 0)
+    {
+        display.print("TickTick nicht erreichbar");
+        return;
+    }
+    if (tasksNum == 0)
+    {
+        display.print("--- keine Aufgaben ---");
+        return;
+    }
+
+    for (int i = 0; i < tasksNum; i++)
+    {
+        // keep the last line free for "(...)" if more tasks follow
+        bool isLast = (i == tasksNum - 1);
+        if (yi > y_end - 10 || (!isLast && yi + line_height > y_end - 10))
+        {
+            display.setFont(&FreeSerif12pt7b);
+            display.setCursor(x_text, yi);
+            display.printf("(... %d mehr)", tasksNum - i);
+            break;
+        }
+
+        // checkbox
+        display.drawRect(x_start, yi - box, box, box, color_textNormal);
+
+        int x = x_text;
+
+        // overdue: show due date in bold
+        if (tasks[i].overdue)
+        {
+            char d[8];
+            snprintf(d, sizeof(d), "%02d.%02d.", tasks[i].due.tm_mday, tasks[i].due.tm_mon + 1);
+            display.setFont(&FreeSansBold12pt7b);
+            display.setCursor(x, yi);
+            display.print(d);
+            x = display.getCursorX() + 8;
+        }
+
+        // high priority
+        if (tasks[i].priority >= 5)
+        {
+            display.setFont(&FreeSansBold12pt7b);
+            display.setCursor(x, yi);
+            display.print("!");
+            x = display.getCursorX() + 6;
+        }
+
+        // title, shortened to fit the column
+        display.setFont(&FreeSerif12pt7b);
+        char title[sizeof(tasks[i].title) + 3];
+        strcpy(title, tasks[i].title);
+        int16_t bx, by;
+        uint16_t bw, bh;
+        display.getTextBounds(title, x, yi, &bx, &by, &bw, &bh);
+        size_t len = strlen(title);
+        if (x + bw > x_max)
+        {
+            while (len > 0)
+            {
+                len--;
+                strcpy(title + len, "...");
+                display.getTextBounds(title, x, yi, &bx, &by, &bw, &bh);
+                if (x + bw <= x_max)
+                    break;
+            }
+        }
+        display.setCursor(x, yi);
+        display.print(title);
+
+        yi += line_height;
     }
 }
 
