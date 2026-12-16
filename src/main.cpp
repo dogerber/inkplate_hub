@@ -315,12 +315,12 @@ void GetCurrentWeather()
 
         if (OWOC.current) // Check if data is in the struct for all variables before using them
         {
-            printf("\nCURRENT\n");
-            printf("Temp : % .0f\n", OWOC.current->temperature);
-            printf("Humidity : % .0f\n", OWOC.current->humidity);
+            // printf("\nCURRENT\n");
+            // printf("Temp : % .0f\n", OWOC.current->temperature);
+            // printf("Humidity : % .0f\n", OWOC.current->humidity);
         }
         else
-            printf("\nCURRENT IS OFF or EMPTY\n");
+            // printf("\nCURRENT IS OFF or EMPTY\n");
 
         // Forecast is part of CURRENT and has info for the 8 days future weather. See variables PDF
         //  The JSON holds this info in the DAILY section and EXCL_D turns this off

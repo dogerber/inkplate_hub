@@ -86,24 +86,18 @@ static long dateKey(const struct tm &t)
     return (t.tm_year + 1900) * 10000L + (t.tm_mon + 1) * 100L + t.tm_mday;
 }
 
-// overdue -> due today -> no date; inside each group: high priority first, then earlier due
+// overdue -> due today; inside each group: high priority first, then earlier due
 static int cmpTasks(const void *a, const void *b)
 {
     const Task *x = (const Task *)a;
     const Task *y = (const Task *)b;
-    int gx = x->overdue ? 0 : (x->hasDue ? 1 : 2);
-    int gy = y->overdue ? 0 : (y->hasDue ? 1 : 2);
-    if (gx != gy)
-        return gx - gy;
+    if (x->overdue != y->overdue)
+        return x->overdue ? -1 : 1;
     if (x->priority != y->priority)
         return y->priority - x->priority;
-    if (x->hasDue && y->hasDue)
-    {
-        time_t tx = mktime((struct tm *)&x->due);
-        time_t ty = mktime((struct tm *)&y->due);
-        return (tx > ty) - (tx < ty);
-    }
-    return 0;
+    time_t tx = mktime((struct tm *)&x->due);
+    time_t ty = mktime((struct tm *)&y->due);
+    return (tx > ty) - (tx < ty);
 }
 
 int tickTickTokenDaysLeft(const char *expires)
@@ -182,17 +176,16 @@ int fetchTickTickTasks(const char *token, const char *projectId, Task *out, int 
         Task task = {};
         task.priority = t["priority"] | 0;
 
+        // only tasks with a due date of today or earlier are shown
         const char *due = t["dueDate"] | (const char *)nullptr;
         time_t dueUtc;
-        if (due && parseDueDate(due, &dueUtc))
-        {
-            localtime_r(&dueUtc, &task.due);
-            long k = dateKey(task.due);
-            if (k > todayKey)
-                continue; // due in the future: not shown
-            task.hasDue = true;
-            task.overdue = k < todayKey;
-        }
+        if (!due || !parseDueDate(due, &dueUtc))
+            continue; // no due date: not shown
+        localtime_r(&dueUtc, &task.due);
+        long k = dateKey(task.due);
+        if (k > todayKey)
+            continue; // due in the future: not shown
+        task.overdue = k < todayKey;
 
         sanitizeTitle(t["title"] | "", task.title, sizeof(task.title));
         if (task.title[0] == '\0')
@@ -213,7 +206,7 @@ int fetchTickTickTasks(const char *token, const char *projectId, Task *out, int 
                 continue;
             out[worst] = task;
         }
-        Serial.printf("TickTick: [%s] p%d %s\n", task.overdue ? "overdue" : (task.hasDue ? "today" : "no date"), task.priority, task.title);
+        Serial.printf("TickTick: [%s] p%d %s\n", task.overdue ? "overdue" : "today", task.priority, task.title);
     }
 
     qsort(out, count, sizeof(Task), cmpTasks);

@@ -3,14 +3,13 @@
 
 #include <time.h>
 
-// One open TickTick task, already filtered to "no due date" or "due today / overdue"
+// One open TickTick task, already filtered to "due today / overdue"
 struct Task
 {
     char title[96];
     int priority;  // TickTick: 0 none, 1 low, 3 medium, 5 high
-    bool hasDue;
     bool overdue;  // due before today (local time)
-    struct tm due; // local time, only valid if hasDue
+    struct tm due; // local time
 };
 
 // Error codes returned by fetchTickTickTasks
@@ -18,8 +17,8 @@ const int TICKTICK_ERR_AUTH = -1;  // HTTP 401: token missing/expired
 const int TICKTICK_ERR_OTHER = -2; // network, HTTP or JSON error
 
 // Downloads the open tasks of one TickTick list (project) via the Open API.
-// Keeps only tasks without due date or due today/overdue, sorted
-// overdue -> today -> no date, then by priority.
+// Keeps only tasks due today or overdue (tasks without due date are ignored),
+// sorted overdue -> today, then by priority.
 // Requires WiFi to be connected and the TZ to be set (setTimezone()).
 // Returns the number of tasks written to out, or a TICKTICK_ERR_* code.
 int fetchTickTickTasks(const char *token, const char *projectId, Task *out, int maxTasks);

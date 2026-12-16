@@ -24,7 +24,7 @@ This is a [PlatformIO](https://platformio.org/) project.
 
 ### TickTick tasks (optional)
 
-Open tasks from one TickTick list can be shown in an "Aufgaben" section below today's appointments. Only tasks without a due date, due today or overdue are shown (overdue ones with their date in bold, high priority marked with `!`).
+Open tasks from one TickTick list can be shown in an "Aufgaben" section below today's appointments. Only tasks due today or overdue are shown, tasks without a due date are ignored (overdue ones with their date in bold, high priority marked with `!`).
 
 - Register an app at https://developer.ticktick.com/manage and set its OAuth redirect URL to `http://localhost:8080/callback`
 - Run `python tools/ticktick_token.py <client_id> <client_secret>` and log in when the browser opens
